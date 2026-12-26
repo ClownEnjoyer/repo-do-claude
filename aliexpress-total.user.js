@@ -1,14 +1,12 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.1
+// @version      1.0.2
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
-// @connect      economia.awesomeapi.com.br
 // @run-at       document-idle
 // @updateURL    https://raw.githubusercontent.com/ClownEnjoyer/repo-do-claude/main/aliexpress-total.user.js
 // @downloadURL  https://raw.githubusercontent.com/ClownEnjoyer/repo-do-claude/main/aliexpress-total.user.js
@@ -48,25 +46,6 @@ const chrome = {
   storage: {
     local: { get: async padrao => Object.fromEntries(Object.entries(padrao).map(([k, v]) => [k, GM_getValue(k, v)])) },
     onChanged: { addListener() {} }
-  },
-  runtime: {
-    sendMessage: () => new Promise(ok => {
-      const cache = GM_getValue('cache', null);
-      if (cache && Date.now() - cache.quando < 6 * 3600e3) return ok(cache);
-      const falhou = () => ok(cache);
-      GM_xmlhttpRequest({
-        url: 'https://economia.awesomeapi.com.br/json/last/USD-BRL', timeout: 8000, onerror: falhou, ontimeout: falhou,
-        onload: r => {
-          try {
-            const valor = Number(JSON.parse(r.responseText).USDBRL.bid);
-            if (!(valor > 0)) return falhou();
-            const novo = { valor, quando: Date.now() };
-            GM_setValue('cache', novo);
-            ok(novo);
-          } catch { falhou(); }
-        }
-      });
-    })
   }
 };
 
@@ -76,7 +55,7 @@ const perguntar = (chave, texto) => {
   GM_setValue(chave, v.trim().replace(',', '.').toUpperCase());
   location.reload();
 };
-GM_registerMenuCommand('Dólar (vazio = automático)', () => perguntar('cambio', 'Dólar em R$:'));
+GM_registerMenuCommand('Dólar (vazio = 6,07)', () => perguntar('cambio', 'Dólar em R$:'));
 GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'));
 
 (() => {
@@ -173,7 +152,8 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
     const bloco = blocoDeCompra();
     const doBloco = bloco ? [...bloco.querySelectorAll('div,span,p,strong')].map(e => e.textContent.length < 140 ? freteDe(e.textContent) : null).filter(v => v != null) : [];
     const fretes = doBloco.length ? doBloco : linhas.map(freteDe).filter(v => v != null);
-    const freteLido = fretes.find(v => v > 0) ?? fretes[0] ?? null;
+    const forte = bloco && [...bloco.querySelectorAll('strong')].find(e => !nosso(e) && SO_PRECO.test(e.textContent.replace(/\s/g, '')) && !riscado(e));
+    const freteLido = forte ? lerValor(forte.textContent.replace(/\s/g, '')) : fretes.find(v => v > 0) ?? fretes[0] ?? null;
     const doBrasil = linhas.some(l => NACIONAL.test(l)) || (!!bloco && temSelo(bloco));
 
     if (!box) {
@@ -205,9 +185,8 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
 
   async function iniciar() {
     cfg = await chrome.storage.local.get(PADRAO);
-    const c = await chrome.runtime.sendMessage('cambio').catch(() => null);
-    cambioOk = !!(Number(cfg.cambio) || c?.valor);
-    cambio = Number(cfg.cambio) || c?.valor || 5.65;
+    cambioOk = true;
+    cambio = Number(cfg.cambio) || 6.07;
     rodar();
   }
   iniciar().then(() => {
