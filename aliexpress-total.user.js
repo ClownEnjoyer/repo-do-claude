@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.0
+// @version      1.0.1
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -81,7 +81,19 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
 
 (() => {
   const SO_PRECO = /^R\$(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/;
-  const NACIONAL = /(enviad[oa]|envio|envia)\s*(do|de)\s*brasil/i;
+  const NACIONAL = /(enviad[oa]|envio|envia)\s*(do|de)\s*brasil|produto\s+já\s+(está\s+)?no\s+brasil/i;
+  const SELO_BR = /^(frete gr[áa]tis\s*[·•|-]?\s*)?do brasil$/i;
+  const temSelo = raiz => [...raiz.querySelectorAll('div,span,strong,b')].some(e => SELO_BR.test(e.textContent.trim()))
+    || !!raiz.querySelector('img[alt="Do Brasil" i], img[title="Do Brasil" i]');
+
+  // Coluna do botão de compra: o "Do Brasil" dos itens similares não conta
+  function blocoDeCompra() {
+    const botao = [...document.querySelectorAll('button,[role="button"],div,span')]
+      .find(e => /^(comprar( agora)?|adicionar ao carrinho)$/i.test(e.textContent.trim()) && !e.closest('a[href*="/item/"]'));
+    for (let n = botao?.parentElement; n && n !== document.body; n = n.parentElement)
+      if (/frete|envio|entrega/i.test(n.textContent)) return n;
+    return null;
+  }
   let cfg = { ...PADRAO }, cambio = null, cambioOk = false, timer;
   let manual = { url: '', frete: '', qtd: 1 };
 
@@ -129,7 +141,7 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
       const preco = precoPrincipal(card);
       if (!preco) continue;
       const frete = freteDe(card.textContent);
-      const r = calcular({ produto: preco.valor, frete: frete ?? 0, cambio, cfg, nacional: NACIONAL.test(card.textContent) });
+      const r = calcular({ produto: preco.valor, frete: frete ?? 0, cambio, cfg, nacional: NACIONAL.test(card.textContent) || temSelo(card) });
       const chave = [r.total.toFixed(2), frete, cambioOk].join('|');
       let tag = card.querySelector('.aet-tag');
       if (tag && tag.dataset.chave === chave) continue;
@@ -153,15 +165,16 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
 
     // Linhas curtas fora das recomendações
     const linhas = [...document.querySelectorAll('div,span,p,strong')]
-      .filter(e => !nosso(e) && !e.closest('a[href*="/item/"]') && e.textContent.length < 140 && e.getClientRects().length)
+      .filter(e => !nosso(e) && !e.closest('a[href*="/item/"]') && !e.querySelector('a[href*="/item/"], .aet-tag') && e.textContent.length < 140 && e.getClientRects().length)
       .map(e => e.textContent.replace(/\s+/g, ' ').trim());
-    const freteLido = linhas.map(freteDe).find(v => v != null) ?? null;
-    let impostoSite = null;
-    for (const l of linhas) {
-      const m = l.match(/impostos?(?: de importação)?(?: estimados?)?\s*:?\s*(R\$\s*[\d.]+(?:,\d{1,2})?)/i);
-      if (m) { impostoSite = lerValor(m[1]); break; }
-    }
+    
     const inclusos = linhas.some(l => /impostos? (já )?(inclus|incluíd)/i.test(l));
+
+    const bloco = blocoDeCompra();
+    const doBloco = bloco ? [...bloco.querySelectorAll('div,span,p,strong')].map(e => e.textContent.length < 140 ? freteDe(e.textContent) : null).filter(v => v != null) : [];
+    const fretes = doBloco.length ? doBloco : linhas.map(freteDe).filter(v => v != null);
+    const freteLido = fretes.find(v => v > 0) ?? fretes[0] ?? null;
+    const doBrasil = linhas.some(l => NACIONAL.test(l)) || (!!bloco && temSelo(bloco));
 
     if (!box) {
       box = document.createElement('div');
@@ -174,10 +187,8 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
     }
     const qtd = Math.max(1, parseInt(manual.qtd, 10) || 1);
     const frete = manual.frete !== '' ? Number(manual.frete) : freteLido;
-    // O imposto mostrado pelo site vale para 1 unidade, sem alterar o frete
-    const usarSite = qtd === 1 && manual.frete === '' ? impostoSite : null;
-    const r = calcular({ produto: preco.valor * qtd, frete: frete ?? 0, cambio, cfg, impostoSite: usarSite,
-      nacional: inclusos || linhas.some(l => NACIONAL.test(l)) });
+    const r = calcular({ produto: preco.valor * qtd, frete: frete ?? 0, cambio, cfg,
+      nacional: inclusos || doBrasil });
     const nota = { site: 'Imposto informado pela própria página.', incluso: 'Sem imposto a somar (já incluso ou envio do Brasil).',
       calculado: `Estimativa: dólar ${brl(cambio)}${cambioOk ? '' : ' (estimado, ajuste no ícone)'}, ICMS ${Math.round(icmsDe(cfg) * 100)}%${r.cbs ? ' + CBS/IBS' : ''}.` }[r.fonte];
     const html = `<div>Produto: <b style="float:right">${brl(preco.valor * qtd)}</b></div>` +
