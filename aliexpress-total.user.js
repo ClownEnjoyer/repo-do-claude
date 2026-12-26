@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.2
+// @version      1.0.3
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -153,7 +153,11 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
     const doBloco = bloco ? [...bloco.querySelectorAll('div,span,p,strong')].map(e => e.textContent.length < 140 ? freteDe(e.textContent) : null).filter(v => v != null) : [];
     const fretes = doBloco.length ? doBloco : linhas.map(freteDe).filter(v => v != null);
     const forte = bloco && [...bloco.querySelectorAll('strong')].find(e => !nosso(e) && SO_PRECO.test(e.textContent.replace(/\s/g, '')) && !riscado(e));
-    const freteLido = forte ? lerValor(forte.textContent.replace(/\s/g, '')) : fretes.find(v => v > 0) ?? fretes[0] ?? null;
+    const XPATH_FRETE = '//*[@id="root"]/div/div[1]/div/div[2]/div/div/div[4]/div[1]/div/div/div[1]/span[2]/span/strong';
+    const alvo = document.evaluate(XPATH_FRETE, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue?.textContent.replace(/\s+/g, ' ').trim() || '';
+    // só vale se for mesmo um preço ou "frete grátis"; senão usa a busca de reserva
+    const doXpath = SO_PRECO.test(alvo.replace(/\s/g, '')) ? lerValor(alvo.replace(/\s/g, '')) : /^frete gr[áa]tis$/i.test(alvo) ? 0 : null;
+    const freteLido = doXpath != null ? doXpath : forte ? lerValor(forte.textContent.replace(/\s/g, '')) : fretes.find(v => v > 0) ?? fretes[0] ?? null;
     const doBrasil = linhas.some(l => NACIONAL.test(l)) || (!!bloco && temSelo(bloco));
 
     if (!box) {
