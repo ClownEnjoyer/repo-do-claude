@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.3
+// @version      1.0.4
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -139,7 +139,10 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
     let box = document.getElementById('aet-painel');
     if (!/\/item\/\d+/.test(location.pathname)) return box?.remove();
     if (manual.url !== location.pathname) { manual = { url: location.pathname, frete: '', qtd: 1 }; box?.remove(); box = null; }
-    const preco = precoPrincipal(document.body, 'a[href*="/item/"]');
+    const principal = document.querySelector('[class*="price-default--current--"]');
+    const preco = principal && lerValor(principal.textContent.replace(/\s/g, '')) != null
+      ? { valor: lerValor(principal.textContent.replace(/\s/g, '')) }
+      : precoPrincipal(document.body, 'a[href*="/item/"]');
     if (!preco) return box?.remove();
 
     // Linhas curtas fora das recomendações
@@ -157,7 +160,16 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
     const alvo = document.evaluate(XPATH_FRETE, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue?.textContent.replace(/\s+/g, ' ').trim() || '';
     // só vale se for mesmo um preço ou "frete grátis"; senão usa a busca de reserva
     const doXpath = SO_PRECO.test(alvo.replace(/\s/g, '')) ? lerValor(alvo.replace(/\s/g, '')) : /^frete gr[áa]tis$/i.test(alvo) ? 0 : null;
-    const freteLido = doXpath != null ? doXpath : forte ? lerValor(forte.textContent.replace(/\s/g, '')) : fretes.find(v => v > 0) ?? fretes[0] ?? null;
+    let freteLido = doXpath != null ? doXpath : forte ? lerValor(forte.textContent.replace(/\s/g, '')) : fretes.find(v => v > 0) ?? fretes[0] ?? null;
+    const envio = document.querySelector('.dynamic-shipping');
+    let gratisAcima = null;
+    if (envio) {
+      const textos = [...envio.querySelectorAll('strong')].map(e => e.textContent.replace(/\s+/g, ' ').trim());
+      const minimo = textos.map(t => t.match(/gr[áa]tis (?:acima de|a partir de) (R\$\s*[\d.,]+)/i)).find(Boolean);
+      const valor = textos.find(t => SO_PRECO.test(t.replace(/\s/g, '')));
+      if (minimo) gratisAcima = lerValor(minimo[1]);
+      freteLido = valor ? lerValor(valor) : textos.some(t => /^frete gr[áa]tis$/i.test(t)) ? 0 : minimo ? null : freteLido;
+    }
     const doBrasil = linhas.some(l => NACIONAL.test(l)) || (!!bloco && temSelo(bloco));
 
     if (!box) {
@@ -170,7 +182,8 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
       document.body.appendChild(box);
     }
     const qtd = Math.max(1, parseInt(manual.qtd, 10) || 1);
-    const frete = manual.frete !== '' ? Number(manual.frete) : freteLido;
+    const atingiu = gratisAcima != null && preco.valor * qtd >= gratisAcima;
+    const frete = manual.frete !== '' ? Number(manual.frete) : freteLido ?? (atingiu ? 0 : null);
     const r = calcular({ produto: preco.valor * qtd, frete: frete ?? 0, cambio, cfg,
       nacional: inclusos || doBrasil });
     const nota = { site: 'Imposto informado pela própria página.', incluso: 'Sem imposto a somar (já incluso ou envio do Brasil).',
@@ -179,7 +192,7 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
       `<div>Frete: <b style="float:right">${frete == null ? 'não achei' : frete ? brl(frete) : 'grátis'}</b></div>` +
       `<div>Impostos: <b style="float:right">${brl(r.imposto)}</b></div>` +
       `<div style="border-top:1px solid #ccc;font-size:17px"><b>TOTAL${frete == null ? ' sem frete' : ''}: <span style="float:right">${brl(r.total)}</span></b></div>` +
-      `<small style="color:#555">${nota}</small>`;
+      `<small style="color:#555">${frete == null && gratisAcima ? `Frete grátis só acima de ${brl(gratisAcima)}; abaixo disso a página não mostra o valor. ` : ''}${nota}</small>`;
     const saida = box.querySelector('[data-r]');
     if (saida.dataset.html !== html) { saida.innerHTML = html; saida.dataset.html = html; }
   }
