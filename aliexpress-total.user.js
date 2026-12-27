@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.4
+// @version      1.0.5
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -12,11 +12,12 @@
 // @downloadURL  https://raw.githubusercontent.com/ClownEnjoyer/repo-do-claude/main/aliexpress-total.user.js
 // ==/UserScript==
 // Regras de imposto (conferidas em 26/12/2026). Se a lei mudar, ajuste aqui.
-const UFS_20 = ['AC','AL','BA','CE','MG','PB','PI','RN','RR','SE']; // ICMS de remessa: 20%; demais: 17%
+// ICMS de remessa por UF (tabela Comsefaz de 22/12/2025): 20% AC AL BA CE PB PI RN RR SE; 19% PA; 18% AP; 17% demais + DF (MG é 17%)
+const ICMS_UF = { AC:20, AL:20, BA:20, CE:20, PB:20, PI:20, RN:20, RR:20, SE:20, PA:19, AP:18 };
 const PADRAO = { uf: 'RJ', icms: '', cbs: 10.5, cambio: '', inclui: false };
 
 function icmsDe(cfg) {
-  return cfg.icms !== '' && cfg.icms != null ? Number(cfg.icms) / 100 : (UFS_20.includes(cfg.uf) ? 0.20 : 0.17);
+  return cfg.icms !== '' && cfg.icms != null ? Number(cfg.icms) / 100 : (ICMS_UF[cfg.uf] ?? 17) / 100;
 }
 
 // Valores em reais. Limite de US$ 50 considera produto + frete.
@@ -187,7 +188,7 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
     const r = calcular({ produto: preco.valor * qtd, frete: frete ?? 0, cambio, cfg,
       nacional: inclusos || doBrasil });
     const nota = { site: 'Imposto informado pela própria página.', incluso: 'Sem imposto a somar (já incluso ou envio do Brasil).',
-      calculado: `Estimativa: dólar ${brl(cambio)}${cambioOk ? '' : ' (estimado, ajuste no ícone)'}, ICMS ${Math.round(icmsDe(cfg) * 100)}%${r.cbs ? ' + CBS/IBS' : ''}.` }[r.fonte];
+      calculado: `Estimativa: dólar ${brl(cambio)}${cambioOk ? '' : ' (estimado, ajuste no menu)'}, ICMS ${Math.round(icmsDe(cfg) * 100)}%${r.cbs ? ' + CBS/IBS' : ''}. Cupons/moedas da conta não entram: no carrinho pode sair menor.` }[r.fonte];
     const html = `<div>Produto: <b style="float:right">${brl(preco.valor * qtd)}</b></div>` +
       `<div>Frete: <b style="float:right">${frete == null ? 'não achei' : frete ? brl(frete) : 'grátis'}</b></div>` +
       `<div>Impostos: <b style="float:right">${brl(r.imposto)}</b></div>` +
@@ -202,7 +203,7 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
 
   async function iniciar() {
     cfg = await chrome.storage.local.get(PADRAO);
-    cambioOk = true;
+    cambioOk = Number(cfg.cambio) > 0; // sem câmbio configurado, o 6,07 é só estimativa e o aviso aparece
     cambio = Number(cfg.cambio) || 6.07;
     rodar();
   }
