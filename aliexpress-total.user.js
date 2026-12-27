@@ -1,12 +1,14 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.5
+// @version      1.0.6
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
+// @grant        GM_xmlhttpRequest
+// @connect      economia.awesomeapi.com.br
 // @run-at       document-idle
 // @updateURL    https://raw.githubusercontent.com/ClownEnjoyer/repo-do-claude/main/aliexpress-total.user.js
 // @downloadURL  https://raw.githubusercontent.com/ClownEnjoyer/repo-do-claude/main/aliexpress-total.user.js
@@ -50,13 +52,37 @@ const chrome = {
   }
 };
 
+// AliExpress cobrou 6,074 num pagamento de 26/12/2026, com o comercial em 5,649
+const AJUSTE_ALI = 6.074 / 5.649;
+
+// Cotação comercial, guardada por 6 h. Se a consulta falhar, usa a última salva.
+function cotacaoComercial() {
+  return new Promise(ok => {
+    const cache = GM_getValue('cache', null);
+    if (cache && Date.now() - cache.quando < 6 * 3600e3) return ok(cache.valor);
+    const falhou = () => ok(cache?.valor ?? null);
+    GM_xmlhttpRequest({
+      method: 'GET', url: 'https://economia.awesomeapi.com.br/json/last/USD-BRL', timeout: 8000,
+      onerror: falhou, ontimeout: falhou,
+      onload: r => {
+        try {
+          const valor = Number(JSON.parse(r.responseText).USDBRL.bid);
+          if (!(valor > 3 && valor < 10)) return falhou();
+          GM_setValue('cache', { valor, quando: Date.now() });
+          ok(valor);
+        } catch { falhou(); }
+      }
+    });
+  });
+}
+
 const perguntar = (chave, texto) => {
   const v = prompt(texto, GM_getValue(chave, PADRAO[chave]));
   if (v == null) return;
   GM_setValue(chave, v.trim().replace(',', '.').toUpperCase());
   location.reload();
 };
-GM_registerMenuCommand('Dólar (vazio = 6,07)', () => perguntar('cambio', 'Dólar em R$:'));
+GM_registerMenuCommand('Dólar (vazio = automático)', () => perguntar('cambio', 'Dólar em R$:'));
 GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'));
 
 (() => {
@@ -203,8 +229,10 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
 
   async function iniciar() {
     cfg = await chrome.storage.local.get(PADRAO);
-    cambioOk = Number(cfg.cambio) > 0; // sem câmbio configurado, o 6,07 é só estimativa e o aviso aparece
-    cambio = Number(cfg.cambio) || 6.07;
+    const manualDolar = Number(cfg.cambio);
+    const comercial = manualDolar > 0 ? null : await cotacaoComercial();
+    cambioOk = manualDolar > 0 || comercial != null; // falso só quando cai no valor fixo
+    cambio = manualDolar > 0 ? manualDolar : comercial != null ? comercial * AJUSTE_ALI : 6.074;
     rodar();
   }
   iniciar().then(() => {
