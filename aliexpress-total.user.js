@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.6
+// @version      1.0.7
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -90,7 +90,7 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
   const NACIONAL = /(enviad[oa]|envio|envia)\s*(do|de)\s*brasil|produto\s+já\s+(está\s+)?no\s+brasil/i;
   const SELO_BR = /^(frete gr[áa]tis\s*[·•|-]?\s*)?do brasil$/i;
   const temSelo = raiz => [...raiz.querySelectorAll('div,span,strong,b')].some(e => SELO_BR.test(e.textContent.trim()))
-    || !!raiz.querySelector('img[alt="Do Brasil" i], img[title="Do Brasil" i]');
+    || !!raiz.querySelector('img[alt="Do Brasil" i], img[title="Do Brasil" i], img[src*="S2dc5b602e287482090ca51994127b6d6"]');
 
   // Coluna do botão de compra: o "Do Brasil" dos itens similares não conta
   function blocoDeCompra() {
@@ -146,7 +146,8 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
              card.parentElement.textContent.length < 600) card = card.parentElement;
       const preco = precoPrincipal(card);
       if (!preco) continue;
-      const frete = freteDe(card.textContent);
+      const minimo = card.textContent.match(/gr[áa]tis (?:acima de|a partir de)\s*(R\$\s*[\d.]+(?:,\d{1,2})?)/i);
+      const frete = freteDe(card.textContent) ?? (minimo && preco.valor >= lerValor(minimo[1]) ? 0 : null);
       const r = calcular({ produto: preco.valor, frete: frete ?? 0, cambio, cfg, nacional: NACIONAL.test(card.textContent) || temSelo(card) });
       const chave = [r.total.toFixed(2), frete, cambioOk].join('|');
       let tag = card.querySelector('.aet-tag');
@@ -154,8 +155,9 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
       if (!tag) {
         tag = document.createElement('div');
         tag.className = 'aet-tag';
-        tag.style.cssText = 'display:block;margin:4px 0;padding:4px 8px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 12px/1.4 sans-serif;text-align:left';
-        preco.el.insertAdjacentElement('afterend', tag);
+        tag.style.cssText = 'position:absolute;top:0;left:0;right:0;z-index:5;pointer-events:none;padding:4px 8px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 12px/1.4 sans-serif;text-align:left';
+        if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
+        card.appendChild(tag);
       }
       tag.dataset.chave = chave;
       tag.textContent = `Total ≈ ${brl(r.total)}${frete == null ? ' + frete?' : ''} · imposto ${brl(r.imposto)}${cambioOk ? '' : ' (dólar estimado)'}`;
