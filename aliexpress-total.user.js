@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.8
+// @version      1.0.9
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -144,6 +144,17 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
     }
   }
 
+  // Sobe a etiqueta até logo abaixo do último conteúdo visível do cartão
+  function subir(card, tag) {
+    tag.style.marginTop = '6px';
+    const fundos = [...card.querySelectorAll('*')]
+      .filter(e => e !== tag && !e.childElementCount && (e.textContent.trim() || e.tagName === 'IMG')
+        && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      .map(e => e.getBoundingClientRect()).filter(r => r.height > 0).map(r => r.bottom);
+    const sobra = fundos.length ? tag.getBoundingClientRect().top - Math.max(...fundos) - 6 : 0;
+    if (sobra > 0) tag.style.marginTop = `${6 - sobra}px`;
+  }
+
   function etiquetarCards() {
     for (const a of document.querySelectorAll('a[href*="/item/"]')) {
       const id = (a.href.match(/\/item\/(\d+)/) || [])[1];
@@ -164,12 +175,13 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
       if (!tag) {
         tag = document.createElement('div');
         tag.className = 'aet-tag';
-        tag.style.cssText = 'display:block;position:relative;clear:both;box-sizing:border-box;width:100%;margin:6px 0 10px;padding:4px 8px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 12px/1.4 sans-serif;text-align:left';
+        tag.style.cssText = 'display:block;position:relative;clear:both;box-sizing:border-box;width:100%;margin:6px 0 4px;z-index:5;padding:4px 8px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 12px/1.4 sans-serif;text-align:left';
         card.appendChild(tag);
         crescer(card);
       }
       tag.dataset.chave = chave;
       tag.textContent = `Total ≈ ${brl(r.total)}${frete == null ? ' + frete?' : ''} · imposto ${brl(r.imposto)}${cambioOk ? '' : ' (dólar estimado)'}`;
+      subir(card, tag);
     }
   }
 
