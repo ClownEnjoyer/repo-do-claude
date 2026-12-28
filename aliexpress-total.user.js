@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.10
+// @version      1.0.11
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -135,24 +135,15 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
     return null;
   }
 
-  // Libera alturas fixas para o cartão e as linhas da grade crescerem com a etiqueta
-  function crescer(card) {
-    for (let n = card, i = 0; n && n !== document.body && i < 3; i++, n = n.parentElement) {
-      n.style.setProperty('height', 'auto', 'important');
-      n.style.setProperty('max-height', 'none', 'important');
-      n.style.setProperty('overflow', 'visible', 'important');
-    }
-  }
-
-  // Sobe a etiqueta até logo abaixo do último conteúdo visível do cartão
+  // Posiciona a etiqueta logo abaixo do último texto visível, sem alterar o tamanho de nada da página
   function subir(card, tag) {
-    tag.style.marginTop = '6px';
     const fundos = [...card.querySelectorAll('*')]
-      .filter(e => e !== tag && !e.childElementCount && (e.textContent.trim() || e.tagName === 'IMG')
+      .filter(e => e !== tag && !e.childElementCount && e.textContent.trim()
         && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
       .map(e => e.getBoundingClientRect()).filter(r => r.height > 0).map(r => r.bottom);
-    const sobra = fundos.length ? tag.getBoundingClientRect().top - Math.max(...fundos) - 6 : 0;
-    if (sobra > 0) tag.style.marginTop = `${6 - sobra}px`;
+    if (!fundos.length) return;
+    const topo = `${Math.round(Math.max(...fundos) - card.getBoundingClientRect().top - card.clientTop + 4)}px`;
+    if (tag.style.top !== topo) tag.style.top = topo;
   }
 
   function etiquetarCards() {
@@ -175,9 +166,9 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
       if (!tag) {
         tag = document.createElement('div');
         tag.className = 'aet-tag';
-        tag.style.cssText = 'display:block;position:relative;clear:both;box-sizing:border-box;width:100%;margin:6px 0 4px;z-index:5;padding:4px 6px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 11px/1.4 sans-serif;text-align:left';
+        tag.style.cssText = 'display:block;position:absolute;left:0;right:0;height:auto!important;min-height:0!important;width:auto!important;box-sizing:border-box;margin:0;z-index:5;padding:4px 6px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 11px/1.4 sans-serif;text-align:left';
         card.appendChild(tag);
-        crescer(card);
+        if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
       }
       tag.dataset.chave = chave;
       tag.textContent = `≈ ${brl(r.total)}${frete == null ? ' + frete?' : ''} · imp. ${brl(r.imposto)}${cambioOk ? '' : ' *'}`;
