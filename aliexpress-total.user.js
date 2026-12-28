@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.12
+// @version      1.0.11
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -158,12 +158,9 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
       const preco = precoPrincipal(card);
       if (!preco) continue;
       const minimo = card.textContent.match(/gr[áa]tis (?:acima de|a partir de)\s*(R\$\s*[\d.]+(?:,\d{1,2})?)/i);
-      let frete = freteDe(card.textContent) ?? (minimo && preco.valor >= lerValor(minimo[1]) ? 0 : null);
-      const salvo = frete == null ? GM_getValue('frete_' + id, null) : null;
-      const lembrado = !!salvo && Date.now() - salvo.quando < 7 * 86400e3;
-      if (lembrado) frete = salvo.valor;
+      const frete = freteDe(card.textContent) ?? (minimo && preco.valor >= lerValor(minimo[1]) ? 0 : null);
       const r = calcular({ produto: preco.valor, frete: frete ?? 0, cambio, cfg, nacional: NACIONAL.test(card.textContent) || temSelo(card) });
-      const chave = [r.total.toFixed(2), frete, cambioOk, lembrado].join('|');
+      const chave = [r.total.toFixed(2), frete, cambioOk].join('|');
       let tag = card.querySelector('.aet-tag');
       if (tag && tag.dataset.chave === chave) { subir(card, tag); continue; }
       if (!tag) {
@@ -174,7 +171,7 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
         if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
       }
       tag.dataset.chave = chave;
-      tag.textContent = `≈ ${brl(r.total)}${frete == null ? ' + frete?' : lembrado ? ' c/ frete visto' : ''} · imp. ${brl(r.imposto)}${cambioOk ? '' : ' *'}`;
+      tag.textContent = `≈ ${brl(r.total)}${frete == null ? ' + frete?' : ''} · imp. ${brl(r.imposto)}${cambioOk ? '' : ' *'}`;
       tag.title = `Total estimado${cambioOk ? '' : ' (dólar estimado)'}`;
       subir(card, tag);
     }
@@ -216,13 +213,6 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
       freteLido = valor ? lerValor(valor) : textos.some(t => /^frete gr[áa]tis$/i.test(t)) ? 0 : minimo ? null : freteLido;
     }
     const doBrasil = linhas.some(l => NACIONAL.test(l)) || (!!bloco && temSelo(bloco));
-
-    // guarda o frete deste item para as etiquetas das listas
-    const item = location.pathname.match(/\/item\/(\d+)/)?.[1];
-    if (item && freteLido != null) {
-      const antes = GM_getValue('frete_' + item, null);
-      if (antes?.valor !== freteLido || Date.now() - antes.quando > 3600e3) GM_setValue('frete_' + item, { valor: freteLido, quando: Date.now() });
-    }
 
     if (!box) {
       box = document.createElement('div');
