@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.11
+// @version      1.0.14
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -146,26 +146,37 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
     if (tag.style.top !== topo) tag.style.top = topo;
   }
 
+  const miniatura = a => {
+    const larguras = [...a.querySelectorAll('img')].map(i => i.getBoundingClientRect().width).filter(w => w > 0);
+    return larguras.length > 0 && Math.max(...larguras) >= 30 && Math.max(...larguras) < 100;
+  };
+  const linksDe = raiz => [...raiz.querySelectorAll('a[href*="/item/"]')].filter(a => !miniatura(a));
+
   function etiquetarCards() {
-    for (const a of document.querySelectorAll('a[href*="/item/"]')) {
+    for (const a of document.querySelectorAll('a[href*="/item/"]')) a.classList.toggle('aet-mini', miniatura(a));
+    for (const a of linksDe(document)) {
       const id = (a.href.match(/\/item\/(\d+)/) || [])[1];
       if (!id) continue;
       // sobe enquanto o bloco só tiver links para o mesmo item
       let card = a;
       while (card.parentElement && card.parentElement !== document.body &&
-             [...card.parentElement.querySelectorAll('a[href*="/item/"]')].every(x => x.href.includes(id)) &&
+             linksDe(card.parentElement).every(x => x.href.includes(id)) &&
              card.parentElement.textContent.length < 600) card = card.parentElement;
-      const preco = precoPrincipal(card);
+      if (card.getBoundingClientRect().width < 140) continue;
+      const preco = precoPrincipal(card, '.aet-mini');
       if (!preco) continue;
       const minimo = card.textContent.match(/gr[áa]tis (?:acima de|a partir de)\s*(R\$\s*[\d.]+(?:,\d{1,2})?)/i);
       const frete = freteDe(card.textContent) ?? (minimo && preco.valor >= lerValor(minimo[1]) ? 0 : null);
       const r = calcular({ produto: preco.valor, frete: frete ?? 0, cambio, cfg, nacional: NACIONAL.test(card.textContent) || temSelo(card) });
       const chave = [r.total.toFixed(2), frete, cambioOk].join('|');
-      let tag = card.querySelector('.aet-tag');
+      const iguais = [...(card.parentElement || card).querySelectorAll(`.aet-tag[data-item="${id}"]`)];
+      let tag = iguais.find(t => t.parentElement === card) || null;
+      iguais.forEach(t => { if (t !== tag) t.remove(); });
       if (tag && tag.dataset.chave === chave) { subir(card, tag); continue; }
       if (!tag) {
         tag = document.createElement('div');
         tag.className = 'aet-tag';
+        tag.dataset.item = id;
         tag.style.cssText = 'display:block;position:absolute;left:0;right:0;height:auto!important;min-height:0!important;width:auto!important;box-sizing:border-box;margin:0;z-index:5;padding:4px 6px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 11px/1.4 sans-serif;text-align:left';
         card.appendChild(tag);
         if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
