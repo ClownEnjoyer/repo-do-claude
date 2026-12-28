@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.9
+// @version      1.0.10
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -171,16 +171,17 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
       const r = calcular({ produto: preco.valor, frete: frete ?? 0, cambio, cfg, nacional: NACIONAL.test(card.textContent) || temSelo(card) });
       const chave = [r.total.toFixed(2), frete, cambioOk].join('|');
       let tag = card.querySelector('.aet-tag');
-      if (tag && tag.dataset.chave === chave) continue;
+      if (tag && tag.dataset.chave === chave) { subir(card, tag); continue; }
       if (!tag) {
         tag = document.createElement('div');
         tag.className = 'aet-tag';
-        tag.style.cssText = 'display:block;position:relative;clear:both;box-sizing:border-box;width:100%;margin:6px 0 4px;z-index:5;padding:4px 8px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 12px/1.4 sans-serif;text-align:left';
+        tag.style.cssText = 'display:block;position:relative;clear:both;box-sizing:border-box;width:100%;margin:6px 0 4px;z-index:5;padding:4px 6px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 11px/1.4 sans-serif;text-align:left';
         card.appendChild(tag);
         crescer(card);
       }
       tag.dataset.chave = chave;
-      tag.textContent = `Total ≈ ${brl(r.total)}${frete == null ? ' + frete?' : ''} · imposto ${brl(r.imposto)}${cambioOk ? '' : ' (dólar estimado)'}`;
+      tag.textContent = `≈ ${brl(r.total)}${frete == null ? ' + frete?' : ''} · imp. ${brl(r.imposto)}${cambioOk ? '' : ' *'}`;
+      tag.title = `Total estimado${cambioOk ? '' : ' (dólar estimado)'}`;
       subir(card, tag);
     }
   }
