@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.7
+// @version      1.0.8
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -135,6 +135,15 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
     return null;
   }
 
+  // Libera alturas fixas para o cartão e as linhas da grade crescerem com a etiqueta
+  function crescer(card) {
+    for (let n = card, i = 0; n && n !== document.body && i < 3; i++, n = n.parentElement) {
+      n.style.setProperty('height', 'auto', 'important');
+      n.style.setProperty('max-height', 'none', 'important');
+      n.style.setProperty('overflow', 'visible', 'important');
+    }
+  }
+
   function etiquetarCards() {
     for (const a of document.querySelectorAll('a[href*="/item/"]')) {
       const id = (a.href.match(/\/item\/(\d+)/) || [])[1];
@@ -155,9 +164,9 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
       if (!tag) {
         tag = document.createElement('div');
         tag.className = 'aet-tag';
-        tag.style.cssText = 'position:absolute;top:0;left:0;right:0;z-index:5;pointer-events:none;padding:4px 8px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 12px/1.4 sans-serif;text-align:left';
-        if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
+        tag.style.cssText = 'display:block;position:relative;clear:both;box-sizing:border-box;width:100%;margin:6px 0 10px;padding:4px 8px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 12px/1.4 sans-serif;text-align:left';
         card.appendChild(tag);
+        crescer(card);
       }
       tag.dataset.chave = chave;
       tag.textContent = `Total ≈ ${brl(r.total)}${frete == null ? ' + frete?' : ''} · imposto ${brl(r.imposto)}${cambioOk ? '' : ' (dólar estimado)'}`;
