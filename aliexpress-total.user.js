@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.16
+// @version      1.0.17
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -186,6 +186,9 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
         tag.dataset.item = id;
         tag.style.cssText = 'display:block;position:absolute;left:0;right:0;height:auto!important;min-height:0!important;width:auto!important;box-sizing:border-box;margin:0;z-index:5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 6px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 11px/1.4 sans-serif;text-align:left';
         card.appendChild(tag);
+        // mais espaço entre as fileiras (no carrossel a altura é fixa, então não mexe)
+        if (!card.closest('.slick-slider, [class*="slider"], [class*="carousel"]'))
+          card.style.setProperty('margin-bottom', '32px', 'important');
         if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
       }
       tag.dataset.chave = chave;
