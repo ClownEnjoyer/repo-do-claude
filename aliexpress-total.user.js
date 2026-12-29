@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.14
+// @version      1.0.16
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -135,15 +135,21 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
     return null;
   }
 
-  // Posiciona a etiqueta logo abaixo do último texto visível, sem alterar o tamanho de nada da página
-  function subir(card, tag) {
-    const fundos = [...card.querySelectorAll('*')]
-      .filter(e => e !== tag && !e.childElementCount && e.textContent.trim()
-        && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
-      .map(e => e.getBoundingClientRect()).filter(r => r.height > 0).map(r => r.bottom);
-    if (!fundos.length) return;
-    const topo = `${Math.round(Math.max(...fundos) - card.getBoundingClientRect().top - card.clientTop + 4)}px`;
-    if (tag.style.top !== topo) tag.style.top = topo;
+  // Mesma altura na fileira: a referência é a linha do preço, com espaço para uma linha extra
+  function alinhar(itens) {
+    const fileiras = new Map();
+    for (const item of itens) {
+      const chave = Math.round(item.card.getBoundingClientRect().top / 10);
+      if (!fileiras.has(chave)) fileiras.set(chave, []);
+      fileiras.get(chave).push(item);
+    }
+    for (const fileira of fileiras.values()) {
+      const alvo = Math.max(...fileira.map(i => i.preco.getBoundingClientRect().bottom)) + 26;
+      for (const { card, tag } of fileira) {
+        const topo = `${Math.round(alvo - card.getBoundingClientRect().top - card.clientTop)}px`;
+        if (tag.style.top !== topo) tag.style.top = topo;
+      }
+    }
   }
 
   const miniatura = a => {
@@ -153,6 +159,7 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
   const linksDe = raiz => [...raiz.querySelectorAll('a[href*="/item/"]')].filter(a => !miniatura(a));
 
   function etiquetarCards() {
+    const itens = [];
     for (const a of document.querySelectorAll('a[href*="/item/"]')) a.classList.toggle('aet-mini', miniatura(a));
     for (const a of linksDe(document)) {
       const id = (a.href.match(/\/item\/(\d+)/) || [])[1];
@@ -172,20 +179,21 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
       const iguais = [...(card.parentElement || card).querySelectorAll(`.aet-tag[data-item="${id}"]`)];
       let tag = iguais.find(t => t.parentElement === card) || null;
       iguais.forEach(t => { if (t !== tag) t.remove(); });
-      if (tag && tag.dataset.chave === chave) { subir(card, tag); continue; }
+      if (tag && tag.dataset.chave === chave) { itens.push({ card, tag, preco: preco.el }); continue; }
       if (!tag) {
         tag = document.createElement('div');
         tag.className = 'aet-tag';
         tag.dataset.item = id;
-        tag.style.cssText = 'display:block;position:absolute;left:0;right:0;height:auto!important;min-height:0!important;width:auto!important;box-sizing:border-box;margin:0;z-index:5;padding:4px 6px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 11px/1.4 sans-serif;text-align:left';
+        tag.style.cssText = 'display:block;position:absolute;left:0;right:0;height:auto!important;min-height:0!important;width:auto!important;box-sizing:border-box;margin:0;z-index:5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 6px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 11px/1.4 sans-serif;text-align:left';
         card.appendChild(tag);
         if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
       }
       tag.dataset.chave = chave;
       tag.textContent = `≈ ${brl(r.total)}${frete == null ? ' + frete?' : ''} · imp. ${brl(r.imposto)}${cambioOk ? '' : ' *'}`;
-      tag.title = `Total estimado${cambioOk ? '' : ' (dólar estimado)'}`;
-      subir(card, tag);
+      tag.title = `${tag.textContent}\nTotal estimado${cambioOk ? '' : ' (dólar estimado)'}`;
+      itens.push({ card, tag, preco: preco.el });
     }
+    alinhar(itens);
   }
 
   function painel() {
