@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.17
+// @version      1.0.18
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -184,16 +184,22 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
         tag = document.createElement('div');
         tag.className = 'aet-tag';
         tag.dataset.item = id;
-        tag.style.cssText = 'display:block;position:absolute;left:0;right:0;height:auto!important;min-height:0!important;width:auto!important;box-sizing:border-box;margin:0;z-index:5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 6px;border-radius:6px;background:#0b6b3a;color:#fff;font:600 11px/1.4 sans-serif;text-align:left';
+        tag.style.cssText = "display:flex;justify-content:space-between;align-items:baseline;gap:6px;position:absolute;left:0;right:0;height:auto!important;min-height:0!important;width:auto!important;box-sizing:border-box;margin:0;z-index:5;white-space:nowrap;overflow:hidden;padding:5px 9px;border-radius:8px;background:#eaf6ef;color:#0b5c33;font-family:'Segoe UI',Inter,system-ui,sans-serif;font-size:13px;line-height:normal;text-align:left";
         card.appendChild(tag);
         // mais espaço entre as fileiras (no carrossel a altura é fixa, então não mexe)
         if (!card.closest('.slick-slider, [class*="slider"], [class*="carousel"]'))
-          card.style.setProperty('margin-bottom', '32px', 'important');
+          card.style.setProperty('margin-bottom', '40px', 'important');
         if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
       }
       tag.dataset.chave = chave;
-      tag.textContent = `≈ ${brl(r.total)}${frete == null ? ' + frete?' : ''} · imp. ${brl(r.imposto)}${cambioOk ? '' : ' *'}`;
-      tag.title = `${tag.textContent}\nTotal estimado${cambioOk ? '' : ' (dólar estimado)'}`;
+      const total = document.createElement('b');
+      total.style.cssText = 'flex:0 0 auto;font-size:15px;font-weight:700;color:#0b5c33';
+      total.textContent = brl(r.total);
+      const detalhe = document.createElement('span');
+      detalhe.style.cssText = 'flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11px;font-weight:400;color:#4d7a63';
+      detalhe.textContent = `${r.imposto ? 'imp. ' + brl(r.imposto) : 'sem imposto'}${frete == null ? ' · +frete' : ''}${cambioOk ? '' : ' *'}`;
+      tag.replaceChildren(total, detalhe);
+      tag.title = `≈ ${total.textContent} · ${detalhe.textContent}\nTotal estimado${cambioOk ? '' : ' (dólar estimado)'}`;
       itens.push({ card, tag, preco: preco.el });
     }
     alinhar(itens);
