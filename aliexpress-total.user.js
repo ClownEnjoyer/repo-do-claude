@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.18
+// @version      1.0.19
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -245,9 +245,10 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
     if (!box) {
       box = document.createElement('div');
       box.id = 'aet-painel';
-      box.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;width:260px;padding:12px;background:#fff;color:#111;border:2px solid #0b6b3a;border-radius:10px;box-shadow:0 6px 24px #0004;font:13px/1.6 sans-serif';
-      box.innerHTML = '<div>Quantidade <input data-k="qtd" type="number" min="1" value="1" style="width:56px;float:right"></div>' +
-        '<div style="clear:both">Frete (R$) <input data-k="frete" type="number" min="0" step="0.01" placeholder="auto" style="width:80px;float:right"></div><div data-r style="clear:both"></div>';
+      box.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;width:260px;box-sizing:border-box;padding:12px 14px;background:#eaf6ef;color:#0b5c33;border-radius:8px;box-shadow:0 6px 24px #0003;font:13px/1.7 \'Segoe UI\',Inter,system-ui,sans-serif;text-align:left';
+      const campo = 'float:right;box-sizing:border-box;height:22px;margin:0 0 4px;padding:0 6px;background:#fff;color:#0b5c33;border:1px solid #cfe5d8;border-radius:6px;font:inherit;line-height:20px;text-align:right';
+      box.innerHTML = '<div style="color:#4d7a63">Quantidade <input data-k="qtd" type="number" min="1" value="1" style="width:80px;' + campo + '"></div>' +
+        '<div style="clear:both;color:#4d7a63">Frete (R$) <input data-k="frete" type="number" min="0" step="0.01" placeholder="auto" style="width:80px;' + campo + '"></div><div data-r style="clear:both"></div>';
       box.addEventListener('input', e => { manual[e.target.dataset.k] = e.target.value; agendar(); });
       document.body.appendChild(box);
     }
@@ -258,11 +259,11 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
       nacional: inclusos || doBrasil });
     const nota = { site: 'Imposto informado pela própria página.', incluso: 'Sem imposto a somar (já incluso ou envio do Brasil).',
       calculado: `Estimativa: dólar ${brl(cambio)}${cambioOk ? '' : ' (estimado, ajuste no menu)'}, ICMS ${Math.round(icmsDe(cfg) * 100)}%${r.cbs ? ' + CBS/IBS' : ''}. Cupons/moedas da conta não entram: no carrinho pode sair menor.` }[r.fonte];
-    const html = `<div>Produto: <b style="float:right">${brl(preco.valor * qtd)}</b></div>` +
-      `<div>Frete: <b style="float:right">${frete == null ? 'não achei' : frete ? brl(frete) : 'grátis'}</b></div>` +
-      `<div>Impostos: <b style="float:right">${brl(r.imposto)}</b></div>` +
-      `<div style="border-top:1px solid #ccc;font-size:17px"><b>TOTAL${frete == null ? ' sem frete' : ''}: <span style="float:right">${brl(r.total)}</span></b></div>` +
-      `<small style="color:#555">${frete == null && gratisAcima ? `Frete grátis só acima de ${brl(gratisAcima)}; abaixo disso a página não mostra o valor. ` : ''}${nota}</small>`;
+    const html = `<div style="color:#4d7a63">Produto: <b style="float:right;color:#0b5c33">${brl(preco.valor * qtd)}</b></div>` +
+      `<div style="color:#4d7a63">Frete: <b style="float:right;color:#0b5c33">${frete == null ? 'não achei' : frete ? brl(frete) : 'grátis'}</b></div>` +
+      `<div style="color:#4d7a63">Impostos: <b style="float:right;color:#0b5c33">${brl(r.imposto)}</b></div>` +
+      `<div style="border-top:1px solid #cfe5d8;margin-top:4px;padding-top:4px;font-size:17px"><b style="color:#0b5c33">TOTAL${frete == null ? ' sem frete' : ''}: <span style="float:right">${brl(r.total)}</span></b></div>` +
+      `<small style="display:block;margin-top:4px;font-size:11px;line-height:1.5;color:#4d7a63">${frete == null && gratisAcima ? `Frete grátis só acima de ${brl(gratisAcima)}; abaixo disso a página não mostra o valor. ` : ''}${nota}</small>`;
     const saida = box.querySelector('[data-r]');
     if (saida.dataset.html !== html) { saida.innerHTML = html; saida.dataset.html = html; }
   }
