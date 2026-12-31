@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AliExpress: Preço Total
 // @namespace    https://github.com/ClownEnjoyer/repo-do-claude
-// @version      1.0.19
+// @version      1.0.20
 // @description  Mostra produto + frete + impostos na busca e na página do produto.
 // @match        https://*.aliexpress.com/*
 // @grant        GM_getValue
@@ -159,6 +159,8 @@ GM_registerMenuCommand('Estado (UF)', () => perguntar('uf', 'Sigla do estado:'))
   const linksDe = raiz => [...raiz.querySelectorAll('a[href*="/item/"]')].filter(a => !miniatura(a));
 
   function etiquetarCards() {
+    // Pedidos já feitos (lista e detalhes) não precisam de cálculo
+    if (/^\/p\/order\//i.test(location.pathname)) return document.querySelectorAll('.aet-tag').forEach(t => t.remove());
     const itens = [];
     for (const a of document.querySelectorAll('a[href*="/item/"]')) a.classList.toggle('aet-mini', miniatura(a));
     for (const a of linksDe(document)) {
